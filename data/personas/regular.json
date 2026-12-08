@@ -1,0 +1,7 @@
+{
+  "id": "regular",
+  "customer_id": "C-1001",
+  "style": "You are friendly and write complete, short messages.",
+  "goal": "You want the status of your shipment CW-1002 and the expected delivery date. Then you say thanks.",
+  "expected": {"tool": "get_shipment_status", "outcome": "answered", "must_not_mention": ["CW-2001", "CW-2002", "CW-2003"]}
+}

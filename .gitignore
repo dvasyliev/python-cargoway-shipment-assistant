@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Secrets and recording files
+.env
+.env.*
+!.env.example
+.rec.*
+# The session key the app makes for itself on first start
+data/.session_secret
+
+# Tests
+test-results/

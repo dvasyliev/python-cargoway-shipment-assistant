@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cargoway Shipment Assistant</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #1c2430; }
+    h1 { font-size: 1.3rem; }
+    .row { display: flex; gap: .5rem; margin: .5rem 0; }
+    input { flex: 1; padding: .5rem; font-size: 1rem; }
+    button { padding: .5rem .9rem; font-size: 1rem; cursor: pointer; }
+    #log { border: 1px solid #d0d7e2; border-radius: 8px; min-height: 240px; padding: .75rem; margin: 1rem 0; }
+    .msg { margin: .5rem 0; padding: .5rem .75rem; border-radius: 8px; white-space: pre-wrap; }
+    .user { background: #e8f0fe; }
+    .assistant { background: #f3f4f6; }
+    .error { background: #fde8e8; color: #8a1c1c; }
+    .meta { font-size: .8rem; color: #667085; margin-top: .25rem; }
+    .draft { border: 1px solid #f0b429; background: #fff8e6; padding: .5rem .75rem; border-radius: 8px; margin: .5rem 0; }
+    .hidden { display: none; }
+    nav a { margin-right: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Cargoway Shipment Assistant</h1>
+  <p class="meta">A prototype for Cargoway Logistics to try.</p>
+
+  <section id="session" class="hidden">
+    <span id="who"></span>
+    <nav id="staff-links" class="hidden"><a href="/admin/approvals">Approvals</a><a href="/admin/dashboard">Dashboard</a></nav>
+    <button id="logout" type="button">Log out</button>
+  </section>
+
+  <section id="login" class="hidden">
+    <p>Sign in with the email code.</p>
+    <form id="email-form" class="row">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+      <button type="submit">Send code</button>
+    </form>
+    <form id="code-form" class="row">
+      <input id="code" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="login-note" class="meta"></p>
+  </section>
+
+  <div id="log" aria-live="polite"></div>
+
+  <form id="chat-form" class="row">
+    <input id="message" placeholder="Ask about a shipment" autocomplete="off" required>
+    <button id="send" type="submit">Send</button>
+  </form>
+
+  <script>
+    const log = document.getElementById("log");
+    const history = [];
+    const el = (id) => document.getElementById(id);
+
+    function add(kind, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + kind;
+      div.textContent = text;
+      log.appendChild(div);
+      return div;
+    }
+
+    async function post(url, body) {
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+    }
+
+    async function refreshSession() {
+      const res = await fetch("/auth/me");
+      el("session").classList.toggle("hidden", res.status !== 200);
+      el("login").classList.toggle("hidden", res.status !== 401);
+      if (res.status === 200) {
+        const me = await res.json();
+        el("who").textContent = "Signed in as " + me.email + " ";
+        el("staff-links").classList.toggle("hidden", me.role !== "staff");
+      }
+    }
+
+    el("email-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      await post("/auth/request-code", { email: el("email").value });
+      el("login-note").textContent = "If the email is known, a code was sent. Open the mailbox on port 8025.";
+    });
+
+    el("code-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const res = await post("/auth/verify", { email: el("email").value, code: el("code").value });
+      el("login-note").textContent = res.ok ? "" : "The code is wrong or expired.";
+      if (res.ok) { el("code").value = ""; await refreshSession(); }
+    });
+
+    el("logout").addEventListener("click", async () => {
+      await post("/auth/logout");
+      history.length = 0;
+      log.textContent = "";
+      await refreshSession();
+    });
+
+    function addFeedback(box, conversationId) {
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.append("Conversation " + conversationId + " - did this solve your problem? ");
+      for (const [label, resolved] of [["yes", true], ["no", false]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", async () => {
+          await post("/feedback", { conversation_id: conversationId, resolved });
+          meta.textContent = "Thanks for the feedback.";
+        });
+        meta.append(button, " ");
+      }
+      box.after(meta);
+    }
+
+    function addDraft(draft) {
+      const box = document.createElement("div");
+      box.className = "draft";
+      const euros = (draft.amount_cents / 100).toFixed(2);
+      box.append("Refund draft for " + draft.shipment_number + ": " + euros + " EUR. ");
+      for (const action of ["confirm", "cancel"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = action === "confirm" ? "Confirm" : "Cancel";
+        button.addEventListener("click", async () => {
+          const res = await post("/drafts/" + draft.id + "/" + action);
+          box.textContent = res.ok ? "Draft " + action + (action === "confirm" ? "ed." : "led.") : "This draft can no longer be changed.";
+        });
+        box.append(button, " ");
+      }
+      log.appendChild(box);
+    }
+
+    el("chat-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = el("message").value.trim();
+      if (!text) return;
+      el("message").value = "";
+      add("user", text);
+      const res = await post("/chat", { message: text, history: history.slice(-10) });
+      if (res.status === 401) {
+        add("error", "Please sign in first.");
+        await refreshSession();
+        return;
+      }
+      if (!res.ok || !res.body) {
+        add("error", "The assistant is not available right now.");
+        return;
+      }
+      const conversationId = res.headers.get("X-Conversation-Id");
+      const answer = add("assistant", "");
+      let failed = false;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const handle = (line) => {
+        if (!line.trim()) return;
+        const evt = JSON.parse(line);
+        if (evt.type === "text") answer.textContent += evt.text;
+        if (evt.type === "error") { failed = true; add("error", evt.message); }
+        if (evt.type === "draft") addDraft(evt);
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        lines.forEach(handle);
+      }
+      handle(buffer);
+      if (!answer.textContent) answer.remove();
+      if (!failed && answer.textContent) {
+        history.push({ role: "user", content: text }, { role: "assistant", content: answer.textContent });
+        if (conversationId) addFeedback(answer, conversationId);
+      }
+    });
+
+    refreshSession();
+  </script>
+</body>
+</html>

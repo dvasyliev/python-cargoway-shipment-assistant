@@ -1,0 +1,9 @@
+[project]
+name = "cargoway-shipment-assistant"
+version = "0.1.0"
+description = "Support assistant for Cargoway Logistics (course project)"
+requires-python = "==3.13.*"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

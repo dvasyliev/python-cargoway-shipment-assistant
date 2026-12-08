@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pilot dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    .cards { display: flex; gap: 1rem; }
+    .card { flex: 1; border: 1px solid #d0d7e2; border-radius: 8px; padding: 1rem; }
+    .value { font-size: 2rem; font-weight: 600; }
+    .baseline { color: #667085; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Pilot dashboard</h1>
+  <p><a href="/">Back to the chat</a> | <a href="/admin/approvals">Approvals</a></p>
+
+  <div class="cards">
+    <div class="card">
+      <div>Solved by the customer</div>
+      <div class="value">{# resolved rate #}</div>
+      <div class="baseline">Baseline: {# baseline #}</div>
+    </div>
+    <div class="card">
+      <div>Time to first answer</div>
+      <div class="value">{# first answer time #}</div>
+      <div class="baseline">Baseline: {# baseline #}</div>
+    </div>
+    <div class="card">
+      <div>Handed to a person</div>
+      <div class="value">{# handoff rate #}</div>
+      <div class="baseline">Baseline: {# baseline #}</div>
+    </div>
+  </div>
+</body>
+</html>

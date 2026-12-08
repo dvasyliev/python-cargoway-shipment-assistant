@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Refund approvals</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d0d7e2; }
+    form { display: inline; }
+  </style>
+</head>
+<body>
+  <h1>Refund approvals</h1>
+  <p><a href="/">Back to the chat</a> | <a href="/admin/dashboard">Dashboard</a></p>
+
+  {% macro actions(approval_id) %}
+    <form method="post" action="/admin/approvals/{{ approval_id }}/approve"><button type="submit">Approve</button></form>
+    <form method="post" action="/admin/approvals/{{ approval_id }}/reject"><button type="submit">Reject</button></form>
+  {% endmacro %}
+
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Customer</th><th>Shipment</th><th>Amount</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+      {# One row per confirmed draft goes here. Use actions(approval.id) for the two buttons. #}
+    </tbody>
+  </table>
+</body>
+</html>

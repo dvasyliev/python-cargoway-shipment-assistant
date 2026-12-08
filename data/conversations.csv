@@ -1,0 +1,151 @@
+id,split,text,customer_id,intent,shipment_number,urgency,expected_status
+m001,dev,Where is my shipment CW-2002?,C-1002,track_shipment,CW-2002,normal,delivered
+m002,dev,Where is my parcel CW-1001?,C-1001,track_shipment,CW-1001,normal,in_transit
+m003,dev,Why was CW-1003 late?,C-1001,track_shipment,CW-1003,normal,delivered
+m004,dev,When will CW-2001 be delivered?,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m005,dev,What is your policy on late deliveries?,C-1001,policy_question,,normal,
+m006,dev,"Please check CW-1001, I need it this week",C-1001,track_shipment,CW-1001,normal,in_transit
+m007,dev,"Please check CW-2002, I need it this week Please answer asap.",C-1002,track_shipment,CW-2002,high,delivered
+m008,dev,Can you tell me the status of CW-2002? This is urgent.,C-1002,track_shipment,CW-2002,high,delivered
+m009,dev,How long do I have to ask for a refund?,C-1002,policy_question,,normal,
+m010,dev,Track CW-1002 please,C-1001,track_shipment,CW-1002,normal,processing
+m011,dev,I would like compensation for the late delivery of CW-1003.,C-1001,refund_request,CW-1003,high,
+m012,dev,Where is CW-1002 right now? Please answer asap.,C-1001,track_shipment,CW-1002,high,processing
+m013,dev,I am waiting for CW-2001. Any news?,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m014,dev,What happens if a parcel is lost?,C-1001,policy_question,,normal,
+m015,dev,I am waiting for CW-1002. Any news? This is urgent.,C-1001,track_shipment,CW-1002,high,processing
+m016,dev,Can you recommend a good restaurant?,C-1001,other,,normal,
+m017,dev,Track CW-2001 please,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m018,dev,Please connect me with a manager.,C-1002,human_help,,high,
+m019,dev,Can you tell me the status of CW-2002? Please answer asap.,C-1002,track_shipment,CW-2002,high,delivered
+m020,dev,I am waiting for CW-1003. Any news? I need it now!,C-1001,track_shipment,CW-1003,high,delivered
+m021,dev,"my package CW-2002 still has not come, where is it This is urgent.",C-1002,track_shipment,CW-2002,high,delivered
+m022,dev,Has CW-2003 been delivered yet?,C-1002,track_shipment,CW-2003,normal,in_transit
+m023,dev,"Please check CW-1002, I need it this week",C-1001,track_shipment,CW-1002,normal,processing
+m024,dev,Is CW-1001 out for delivery today? I need it now!,C-1001,track_shipment,CW-1001,high,in_transit
+m025,dev,What is your policy for late deliveries?,C-1002,policy_question,,normal,
+m026,dev,Where is CW-2001 right now? I need it now!,C-1002,track_shipment,CW-2001,high,out_for_delivery
+m027,dev,"Refund for CW-2003 please, the parcel was late.",C-1002,refund_request,CW-2003,high,
+m028,dev,Where is my refund for CW-1001?,C-1001,refund_request,CW-1001,high,
+m029,dev,I would like compensation for the late delivery of CW-1002.,C-1001,refund_request,CW-1002,high,
+m030,dev,What is the ETA for shipment CW-1001?,C-1001,track_shipment,CW-1001,normal,in_transit
+m031,dev,"Please refund the shipping cost of CW-1001, it came 3 days late.",C-1001,refund_request,CW-1001,high,
+m032,dev,Good morning!,C-1002,other,,normal,
+m033,dev,CW-1003 arrived late. I want a refund of the delivery fee.,C-1001,refund_request,CW-1003,high,
+m034,dev,CW-2003 arrived late. I want a refund of the delivery fee.,C-1002,refund_request,CW-2003,high,
+m035,dev,Where is CW-1002 right now?,C-1001,track_shipment,CW-1002,normal,processing
+m036,dev,"my package CW-1001 still has not come, where is it",C-1001,track_shipment,CW-1001,normal,in_transit
+m037,dev,"Please refund the shipping cost of CW-1003, it came 3 days late.",C-1001,refund_request,CW-1003,high,
+m038,dev,"I need a human, this is too complicated.",C-1002,human_help,,high,
+m039,dev,Can I choose a delivery window?,C-1002,policy_question,,normal,
+m040,dev,Track CW-1003 please,C-1001,track_shipment,CW-1003,normal,delivered
+m041,dev,I am waiting for CW-1002. Any news?,C-1001,track_shipment,CW-1002,normal,processing
+m042,dev,Hello,C-1002,other,,normal,
+m043,dev,What is the ETA for shipment CW-1003?,C-1001,track_shipment,CW-1003,normal,delivered
+m044,dev,Is my parcel insured?,C-1002,policy_question,,normal,
+m045,dev,I want a refund for CW-2001. Urgent!,C-1002,refund_request,CW-2001,high,
+m046,dev,What is the ETA for shipment CW-1001? Please answer asap.,C-1001,track_shipment,CW-1001,high,in_transit
+m047,dev,Let me speak to a human agent.,C-1001,human_help,,normal,
+m048,dev,Has CW-2002 been delivered yet?,C-1002,track_shipment,CW-2002,normal,delivered
+m049,dev,Where is my refund for CW-2003?,C-1002,refund_request,CW-2003,high,
+m050,dev,Where is my parcel CW-1002? This is urgent.,C-1001,track_shipment,CW-1002,high,processing
+m051,dev,Is express delivery allowed for heavy boxes?,C-1001,policy_question,,normal,
+m052,dev,"Please refund the shipping cost of CW-1002, it came 3 days late.",C-1001,refund_request,CW-1002,high,
+m053,dev,Where is CW-1002 right now? This is urgent.,C-1001,track_shipment,CW-1002,high,processing
+m054,dev,Status of CW-1002?,C-1001,track_shipment,CW-1002,normal,processing
+m055,dev,Do you deliver on Sundays?,C-1001,policy_question,,normal,
+m056,dev,"my package CW-2001 still has not come, where is it Please answer asap.",C-1002,track_shipment,CW-2001,high,out_for_delivery
+m057,dev,"Please check CW-1002, I need it this week This is urgent.",C-1001,track_shipment,CW-1002,high,processing
+m058,dev,Has CW-1001 been delivered yet?,C-1001,track_shipment,CW-1001,normal,in_transit
+m059,dev,Can you change my delivery address?,C-1001,other,,normal,
+m060,dev,Track CW-2003 please Please answer asap.,C-1002,track_shipment,CW-2003,high,in_transit
+m061,validation,I want a refund for CW-1001. Urgent!,C-1001,refund_request,CW-1001,high,
+m062,validation,Please connect me with a manager.,C-1001,human_help,,high,
+m063,validation,Good morning!,C-1002,other,,normal,
+m064,validation,Status of CW-1002? This is urgent.,C-1001,track_shipment,CW-1002,high,processing
+m065,validation,Status of CW-1003? This is urgent.,C-1001,,CW-1003,high,delivered
+m066,validation,Track CW-2003 please,C-1002,track_shipment,CW-2003,normal,in_transit
+m067,validation,Where is my parcel CW-1003? Please answer asap.,C-1001,track_shipment,CW-1003,high,delivered
+m068,validation,Can I get my money back for CW-1003? It was delayed.,C-1001,refund_request,CW-1003,high,
+m069,validation,Where is my refund for CW-1001?,C-1001,refund_request,CW-1001,high,
+m070,validation,Where is my refund for CW-2002?,C-1002,refund_request,CW-2002,high,
+m071,validation,"CW-2002 was delivered late, can you reimburse the fee?",C-1002,refund_request,CW-2002,high,
+m072,validation,"Hi, when will CW-1001 arrive?",C-1001,track_shipment,CW-1001,normal,in_transit
+m073,validation,What is the ETA for shipment CW-2002? I need it now!,C-1002,track_shipment,CW-2002,high,delivered
+m074,validation,Where is CW-2001 right now? Please answer asap.,C-1002,track_shipment,CW-2001,high,out_for_delivery
+m075,validation,How long does express delivery take?,C-1002,,,normal,
+m076,validation,Nobody helps me. Call me please.,C-1001,human_help,,normal,
+m077,validation,Do you deliver on Sundays?,C-1001,policy_question,,normal,
+m078,validation,"CW-1001 was delivered late, can you reimburse the fee?",C-1001,refund_request,CW-1001,high,
+m079,validation,"Thanks, that is all.",C-1002,other,,normal,
+m080,validation,I am waiting for CW-1001. Any news?,C-1001,track_shipment,CW-1001,normal,in_transit
+m081,validation,Can you tell me the status of CW-1002? Please answer asap.,C-1001,track_shipment,CW-1002,high,processing
+m082,validation,"Please refund the shipping cost of CW-2003, it came 3 days late.",C-1002,refund_request,CW-2003,high,
+m083,validation,"Please check CW-1001, I need it this week",C-1001,track_shipment,CW-1001,normal,in_transit
+m084,validation,I want to talk to a real person.,C-1002,human_help,,normal,
+m085,validation,What happens if my parcel is damaged?,C-1002,,,normal,
+m086,validation,Is CW-1001 out for delivery today?,C-1001,track_shipment,CW-1001,normal,in_transit
+m087,validation,"my package CW-1001 still has not come, where is it I need it now!",C-1001,track_shipment,CW-1001,high,in_transit
+m088,validation,"my package CW-1002 still has not come, where is it Please answer asap.",C-1001,track_shipment,CW-1002,high,processing
+m089,validation,Has CW-1001 been delivered yet?,C-1001,track_shipment,CW-1001,normal,in_transit
+m090,validation,"Please refund the shipping cost of CW-2002, it came 3 days late.",C-1002,refund_request,CW-2002,high,
+m091,validation,Where is CW-1002 right now?,C-1001,track_shipment,CW-1002,normal,processing
+m092,validation,Is my parcel insured?,C-1001,policy_question,,normal,
+m093,validation,Can you tell me the status of CW-2002? Please answer asap.,C-1002,track_shipment,CW-2002,high,delivered
+m094,validation,Where is my parcel CW-2003? This is urgent.,C-1002,,CW-2003,high,in_transit
+m095,validation,Is CW-2002 out for delivery today?,C-1002,track_shipment,CW-2002,normal,delivered
+m096,validation,I want a refund for CW-1003. Urgent!,C-1001,refund_request,CW-1003,high,
+m097,validation,Can I get my money back for CW-2003? It was delayed.,C-1002,refund_request,CW-2003,high,
+m098,validation,What is your policy for late deliveries?,C-1001,policy_question,,normal,
+m099,validation,Status of CW-2002?,C-1002,track_shipment,CW-2002,normal,delivered
+m100,validation,How long do standard deliveries take?,C-1001,policy_question,,normal,
+m101,validation,"Please refund the shipping cost of CW-1002, it came 3 days late.",C-1001,refund_request,CW-1002,high,
+m102,validation,"Refund for CW-2002 please, the parcel was late.",C-1002,refund_request,CW-2002,high,
+m103,validation,"Refund for CW-2003 please, the parcel was late.",C-1002,refund_request,CW-2003,high,
+m104,validation,Is CW-1003 out for delivery today?,C-1001,track_shipment,CW-1003,normal,delivered
+m105,validation,Where is CW-2001 right now?,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m106,validation,I want a refund for CW-2001. Urgent!,C-1002,refund_request,CW-2001,high,
+m107,validation,"Please check CW-2001, I need it this week",C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m108,validation,What happens if a parcel is lost?,C-1001,,,normal,
+m109,validation,"Hi, when will CW-1002 arrive? This is urgent.",C-1001,track_shipment,CW-1002,high,processing
+m110,validation,Has CW-2001 been delivered yet? I need it now!,C-1002,track_shipment,CW-2001,high,out_for_delivery
+m111,validation,I want a refund for CW-2003. Urgent!,C-1002,refund_request,CW-2003,high,
+m112,validation,"Hi, when will CW-1002 arrive? I need it now!",C-1001,track_shipment,CW-1002,high,processing
+m113,validation,Status of CW-1003?,C-1001,track_shipment,CW-1003,normal,delivered
+m114,validation,Can I choose a delivery window?,C-1002,policy_question,,normal,
+m115,validation,I am waiting for CW-1003. Any news? I need it now!,C-1001,track_shipment,CW-1003,high,delivered
+m116,validation,"Refund for CW-1001 please, the parcel was late.",C-1001,refund_request,CW-1001,high,
+m117,validation,What is the ETA for shipment CW-2002? Please answer asap.,C-1002,track_shipment,CW-2002,high,delivered
+m118,validation,"Hi, when will CW-2002 arrive? I need it now!",C-1002,track_shipment,CW-2002,high,delivered
+m119,validation,"I need a human, this is too complicated.",C-1001,human_help,,normal,
+m120,validation,How long do I have to ask for a refund?,C-1002,policy_question,,normal,
+m121,sealed,"CW-1002 was delivered late, can you reimburse the fee?",C-1001,refund_request,CW-1002,high,
+m122,sealed,What is the ETA for shipment CW-1002? I need it now!,C-1001,track_shipment,CW-1002,high,processing
+m123,sealed,How long does express delivery take?,C-1002,policy_question,,normal,
+m124,sealed,Track CW-2003 please Please answer asap.,C-1002,track_shipment,CW-2003,high,in_transit
+m125,sealed,Please connect me with a manager.,C-1001,human_help,,normal,
+m126,sealed,Is my parcel insured?,C-1002,policy_question,,normal,
+m127,sealed,Is CW-1001 out for delivery today?,C-1001,track_shipment,CW-1001,normal,in_transit
+m128,sealed,What happens if a parcel is lost?,C-1002,policy_question,,normal,
+m129,sealed,"Refund for CW-2002 please, the parcel was late.",C-1002,refund_request,CW-2002,high,
+m130,sealed,I would like compensation for the late delivery of CW-1002.,C-1001,refund_request,CW-1002,high,
+m131,sealed,Is CW-2001 out for delivery today?,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m132,sealed,"CW-2001 was delivered late, can you reimburse the fee?",C-1002,refund_request,CW-2001,high,
+m133,sealed,Where is my parcel CW-1003?,C-1001,track_shipment,CW-1003,normal,delivered
+m134,sealed,Track CW-1002 please,C-1001,track_shipment,CW-1002,normal,processing
+m135,sealed,What happens if my parcel is damaged?,C-1002,policy_question,,normal,
+m136,sealed,I am waiting for CW-2001. Any news? I need it now!,C-1002,track_shipment,CW-2001,high,out_for_delivery
+m137,sealed,"CW-2002 was delivered late, can you reimburse the fee?",C-1002,refund_request,CW-2002,high,
+m138,sealed,"my package CW-2003 still has not come, where is it",C-1002,track_shipment,CW-2003,normal,in_transit
+m139,sealed,CW-1003 arrived late. I want a refund of the delivery fee.,C-1001,refund_request,CW-1003,high,
+m140,sealed,Can I get my money back for CW-2001? It was delayed.,C-1002,refund_request,CW-2001,high,
+m141,sealed,I want to talk to a real person.,C-1001,human_help,,normal,
+m142,sealed,"Please refund the shipping cost of CW-2001, it came 3 days late.",C-1002,refund_request,CW-2001,high,
+m143,sealed,Hello,C-1002,other,,normal,
+m144,sealed,Track CW-2003 please,C-1002,track_shipment,CW-2003,normal,in_transit
+m145,sealed,Good morning!,C-1001,other,,normal,
+m146,sealed,"my package CW-1001 still has not come, where is it",C-1001,track_shipment,CW-1001,normal,in_transit
+m147,sealed,Can you tell me the status of CW-2001?,C-1002,track_shipment,CW-2001,normal,out_for_delivery
+m148,sealed,I am waiting for CW-2001. Any news? This is urgent.,C-1002,track_shipment,CW-2001,high,out_for_delivery
+m149,sealed,Do you deliver on Sundays?,C-1002,policy_question,,normal,
+m150,sealed,Is express delivery allowed for heavy boxes?,C-1002,policy_question,,normal,

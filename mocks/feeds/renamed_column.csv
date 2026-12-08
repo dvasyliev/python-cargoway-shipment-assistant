@@ -1,0 +1,4 @@
+shipment_no,event_code,event,local_time,utc_offset
+CW-1001,PICKED_UP,Picked up in Berlin,2026-03-01 09:10,+01:00
+CW-1001,DEPARTED_HUB,Departed hub Frankfurt,2026-03-02 18:30,+01:00
+CW-2001,LOADED,Loaded on the delivery van in Madrid,2026-03-03 07:45,+01:00
