@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Bash(docker compose exec:*)"],
+    "deny": ["Bash(aws:*)"]
+  }
+}

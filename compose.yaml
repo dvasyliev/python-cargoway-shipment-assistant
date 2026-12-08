@@ -1,0 +1,30 @@
+# Client systems for the Cargoway Shipment Assistant (the pilot database is added in a lesson).
+name: cargoway
+
+services:
+  erp:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: erp_admin
+      POSTGRES_PASSWORD: erp_admin
+      POSTGRES_DB: erp
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./erp/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp_admin -d erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mocks:
+    build: ./mocks
+    ports:
+      - "8100:8100"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"

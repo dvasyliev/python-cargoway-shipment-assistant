@@ -1,0 +1,14 @@
+{
+  "customers": [
+    {"customer_id": "C-1001", "name": "Emily Carter", "email": "emily@example.com", "phone": "+48 600 100 200"},
+    {"customer_id": "C-1002", "name": "Ben Harris", "email": "ben@example.com", "phone": "+48 600 200 300"}
+  ],
+  "shipments": [
+    {"shipment_number": "CW-1001", "customer_id": "C-1001", "status": "in_transit", "promised_date": "2026-03-06", "delivered_date": null, "fee_cents": 1250, "last_event": "Departed hub Frankfurt on 2026-03-02"},
+    {"shipment_number": "CW-1002", "customer_id": "C-1001", "status": "processing", "promised_date": "2026-03-09", "delivered_date": null, "fee_cents": 990, "last_event": "Label created on 2026-03-02"},
+    {"shipment_number": "CW-1003", "customer_id": "C-1001", "status": "delivered", "promised_date": "2026-02-24", "delivered_date": "2026-02-27", "fee_cents": 1850, "last_event": "Delivered to the front desk on 2026-02-27"},
+    {"shipment_number": "CW-2001", "customer_id": "C-1002", "status": "out_for_delivery", "promised_date": "2026-03-03", "delivered_date": null, "fee_cents": 1100, "last_event": "Loaded on the delivery van on 2026-03-03"},
+    {"shipment_number": "CW-2002", "customer_id": "C-1002", "status": "delivered", "promised_date": "2026-02-20", "delivered_date": "2026-02-24", "fee_cents": 1450, "last_event": "Delivered to the customer on 2026-02-24"},
+    {"shipment_number": "CW-2003", "customer_id": "C-1002", "status": "in_transit", "promised_date": "2026-03-08", "delivered_date": null, "fee_cents": 2100, "last_event": "Arrived at hub Madrid on 2026-03-02"}
+  ]
+}
