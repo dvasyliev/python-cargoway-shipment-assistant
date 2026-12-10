@@ -12,7 +12,7 @@ from app.intent import extract_intent
 from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
 from app.models import Customer
-from app.tools import handoff, shipment
+from app.tools import handoff, refund, shipment
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ SYSTEM_PROMPT = """You are the support assistant of Cargoway Logistics.
 Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess.
 The first reading of the message says: intent {intent}, urgency {urgency}."""
 
-TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA]
+TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA]
 
 
 @dataclass
@@ -33,6 +33,14 @@ class AgentResult:
     steps: int
     cost_cents: float
     outcome: str = "answered"
+    draft: dict | None = None
+
+
+def draft_of(result: dict) -> dict | None:
+    """The refund draft the customer must confirm, when a tool call made one."""
+    if "draft_id" not in result:
+        return None
+    return {"id": result["draft_id"], "shipment_number": result["shipment_number"], "amount_cents": result["amount_cents"]}
 
 
 def hand_over(customer_id: str, question: str, reason: str) -> AgentResult:
@@ -45,6 +53,8 @@ def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
     """The server adds the customer number. The model never chooses whose data it reads."""
     if name == "get_shipment_status":
         return shipment.get_shipment_status(arguments.get("shipment_number", ""), customer_id)
+    if name == "create_refund_draft":
+        return refund.create_refund_draft(arguments.get("shipment_number", ""), customer_id)
     return {"error": f"unknown tool {name}"}
 
 
@@ -96,6 +106,8 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
                     yield {"type": "done", "steps": step, "cost_cents": cost, "outcome": handed.outcome}
                     return
                 result = run_tool(call.name, call.arguments, customer_id)
+                if draft := draft_of(result):
+                    yield {"type": "draft", **draft}
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
     except Exception as error:  # a model error or a timeout must not leave the customer without an answer
         log.warning("model call failed for %s: %s", customer_id, error)  # no stack trace: it fills the screen
@@ -110,6 +122,7 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
 def run_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
               verbose: bool = False) -> AgentResult:
     cost = 0.0
+    draft = None
     try:
         messages = start_messages(text, history, customer_id, model, verbose)
         for step in range(1, MAX_STEPS + 1):
@@ -117,11 +130,12 @@ def run_agent(text: str, customer_id: str, history: list[dict] | None = None, mo
             cost += reply.cost_cents
             messages.append(reply.message)
             if not reply.tool_calls:
-                return AgentResult(reply.content, step, cost)
+                return AgentResult(reply.content, step, cost, draft=draft)
             for call in reply.tool_calls:
                 if call.name == "hand_over_to_person":
                     return hand_over(customer_id, text, call.arguments.get("reason", "customer asked for a person"))
                 result = run_tool(call.name, call.arguments, customer_id)
+                draft = draft_of(result) or draft
                 if verbose:
                     print(f"step {step}: {call.name}({json.dumps(call.arguments)}) -> {json.dumps(result)}")
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})

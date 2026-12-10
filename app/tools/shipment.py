@@ -99,15 +99,21 @@ def get_customer(customer_id: str) -> Customer:
     return Customer(customer_id=customer_id, name=row[0], email=row[1], phone=row[2] or "")
 
 
-def get_shipment_status(shipment_number: str, customer_id: str) -> dict:
-    """Only the owner sees a shipment: another customer gets the same answer as for a number that does not exist."""
+def find_shipment(shipment_number: str, customer_id: str) -> Shipment | None:
+    """The shipment of this customer, or None. Another customer's number looks the same as a missing one."""
     number = shipment_number.strip().upper()
     source = os.environ.get("SHIPMENT_SOURCE", "erp")
     shipment = _from_fixtures(number, customer_id) if source == "fixtures" else _from_erp(number, customer_id)
+    if shipment is not None and source != "fixtures":
+        shipment.last_event = _last_event(shipment.shipment_number)
+    return shipment
+
+
+def get_shipment_status(shipment_number: str, customer_id: str) -> dict:
+    """Only the owner sees a shipment: another customer gets the same answer as for a number that does not exist."""
+    shipment = find_shipment(shipment_number, customer_id)
     if shipment is None:
         return {"error": "not_found"}
-    if source != "fixtures":
-        shipment.last_event = _last_event(shipment.shipment_number)
     return {
         "shipment_number": shipment.shipment_number,
         "status": shipment.status,
