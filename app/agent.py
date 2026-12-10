@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +12,9 @@ from app.intent import extract_intent
 from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
 from app.models import Customer
-from app.tools import shipment
+from app.tools import handoff, shipment
+
+log = logging.getLogger(__name__)
 
 CONVERSATIONS = Path(__file__).resolve().parents[1] / "data" / "conversations.csv"
 
@@ -21,7 +24,7 @@ SYSTEM_PROMPT = """You are the support assistant of Cargoway Logistics.
 Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess.
 The first reading of the message says: intent {intent}, urgency {urgency}."""
 
-TOOLS = [shipment.TOOL_SCHEMA]
+TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA]
 
 
 @dataclass
@@ -30,6 +33,12 @@ class AgentResult:
     steps: int
     cost_cents: float
     outcome: str = "answered"
+
+
+def hand_over(customer_id: str, question: str, reason: str) -> AgentResult:
+    """A person takes over. The customer always gets an answer, even when the model is down."""
+    result = handoff.hand_over(customer_id, question, reason)
+    return AgentResult(result["message"], 0, 0.0, outcome="handed over")
 
 
 def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
@@ -63,44 +72,62 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
 
     The last event is `done` with the steps, the cost and the outcome.
     """
-    messages = start_messages(text, history, customer_id, model)
     cost = 0.0
-    for step in range(1, MAX_STEPS + 1):
-        reply = None
-        for kind, value in stream_text(messages, TOOLS, model):
-            if kind == "text":
-                yield {"type": "text", "text": value}
-            else:
-                reply = value
-        if reply is None:
-            break
-        cost += reply.cost_cents
-        messages.append(reply.message)
-        if not reply.tool_calls:
-            yield {"type": "done", "steps": step, "cost_cents": cost, "outcome": "answered"}
-            return
-        for call in reply.tool_calls:
-            result = run_tool(call.name, call.arguments, customer_id)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
+    try:
+        messages = start_messages(text, history, customer_id, model)
+        for step in range(1, MAX_STEPS + 1):
+            reply = None
+            for kind, value in stream_text(messages, TOOLS, model):
+                if kind == "text":
+                    yield {"type": "text", "text": value}
+                else:
+                    reply = value
+            if reply is None:
+                break
+            cost += reply.cost_cents
+            messages.append(reply.message)
+            if not reply.tool_calls:
+                yield {"type": "done", "steps": step, "cost_cents": cost, "outcome": "answered"}
+                return
+            for call in reply.tool_calls:
+                if call.name == "hand_over_to_person":
+                    handed = hand_over(customer_id, text, call.arguments.get("reason", "customer asked for a person"))
+                    yield {"type": "text", "text": handed.answer}
+                    yield {"type": "done", "steps": step, "cost_cents": cost, "outcome": handed.outcome}
+                    return
+                result = run_tool(call.name, call.arguments, customer_id)
+                messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
+    except Exception as error:  # a model error or a timeout must not leave the customer without an answer
+        log.warning("model call failed for %s: %s", customer_id, error)  # no stack trace: it fills the screen
+        handed = hand_over(customer_id, text, "the assistant could not answer")
+        yield {"type": "text", "text": handed.answer}
+        yield {"type": "done", "steps": 0, "cost_cents": cost, "outcome": handed.outcome}
+        return
     yield {"type": "text", "text": "Sorry, I could not finish this request."}
     yield {"type": "done", "steps": MAX_STEPS, "cost_cents": cost, "outcome": "failed"}
 
 
 def run_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
               verbose: bool = False) -> AgentResult:
-    messages = start_messages(text, history, customer_id, model, verbose)
     cost = 0.0
-    for step in range(1, MAX_STEPS + 1):
-        reply = chat(messages, TOOLS, model)
-        cost += reply.cost_cents
-        messages.append(reply.message)
-        if not reply.tool_calls:
-            return AgentResult(reply.content, step, cost)
-        for call in reply.tool_calls:
-            result = run_tool(call.name, call.arguments, customer_id)
-            if verbose:
-                print(f"step {step}: {call.name}({json.dumps(call.arguments)}) -> {json.dumps(result)}")
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
+    try:
+        messages = start_messages(text, history, customer_id, model, verbose)
+        for step in range(1, MAX_STEPS + 1):
+            reply = chat(messages, TOOLS, model)
+            cost += reply.cost_cents
+            messages.append(reply.message)
+            if not reply.tool_calls:
+                return AgentResult(reply.content, step, cost)
+            for call in reply.tool_calls:
+                if call.name == "hand_over_to_person":
+                    return hand_over(customer_id, text, call.arguments.get("reason", "customer asked for a person"))
+                result = run_tool(call.name, call.arguments, customer_id)
+                if verbose:
+                    print(f"step {step}: {call.name}({json.dumps(call.arguments)}) -> {json.dumps(result)}")
+                messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
+    except Exception as error:  # a model error or a timeout must not leave the customer without an answer
+        log.warning("model call failed for %s: %s", customer_id, error)  # no stack trace: it fills the screen
+        return hand_over(customer_id, text, "the assistant could not answer")
     return AgentResult("Sorry, I could not finish this request.", MAX_STEPS, cost, outcome="failed")
 
 
@@ -124,3 +151,4 @@ if __name__ == "__main__":
         raise SystemExit  # only show the prompt: no model call, no cost
     result = run_agent(text, customer, verbose=True)
     print(f"answer: {result.answer}")
+    print(f"outcome: {result.outcome}")

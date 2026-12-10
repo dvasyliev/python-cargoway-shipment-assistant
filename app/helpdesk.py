@@ -33,6 +33,19 @@ def _get_page(client: httpx.Client, params: dict) -> list[dict]:
     return response.json()
 
 
+@retry(retry=retry_if_exception(_retryable), wait=wait_retry_after, stop=stop_after_attempt(4), reraise=True)
+def _post_ticket(client: httpx.Client, body: dict) -> dict:
+    response = client.post("/tickets", json=body)
+    response.raise_for_status()
+    return response.json()
+
+
+def create_ticket(customer_id: str, subject: str, summary: str) -> dict:
+    """Open a ticket for a person to answer. The summary tells them what the customer asked."""
+    with httpx.Client(base_url=BASE_URL, timeout=TIMEOUT, headers={"X-Api-Key": API_KEY}) as client:
+        return _post_ticket(client, {"customer": customer_id, "subject": subject, "summary": summary})
+
+
 def list_open_tickets(customer_id: str) -> list[dict]:
     """All open tickets of a customer, newest first. Follow the pages until one has fewer than PAGE_SIZE tickets."""
     tickets: list[dict] = []
