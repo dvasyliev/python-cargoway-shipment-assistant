@@ -1,10 +1,11 @@
 """Score the intent extraction against the labeled conversations.
 
-Usage: uv run --env-file .env python -m scripts.score_intents --model gpt-6.1-terra --split validation
+Usage: uv run --env-file .env python -m scripts.score_intents --model gpt-6.1-terra --split validation [--limit 10] [--write-row]
 """
 
 import argparse
 import csv
+import fcntl
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -14,6 +15,13 @@ from app.llm import DEFAULT_MODEL, Parsed
 from scripts.keyword_rules import predict
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The models we compare: name -> provider
+MODELS = {
+    "gpt-6.1-terra": "OpenAI",
+    "gpt-6-luna": "OpenAI",
+    "claude-haiku-5-5": "Anthropic",
+}
 
 
 def load_rows(split: str) -> list[dict]:
@@ -54,24 +62,47 @@ def score(model: str, rows: list[dict]) -> dict:
     }
 
 
+def write_row(model: str, split: str, result: dict) -> None:
+    """Append one row to the comparison table. The lock keeps parallel runs from mixing their rows."""
+    path = ROOT / "docs" / "model-comparison.md"
+    header = (
+        "| Model | Split | Accuracy | Cost per conversation (cents) | Average latency (ms) |\n"
+        "|---|---|---|---|---|\n"
+    )
+    row = (
+        f"| {model} | {split} | {result['accuracy']:.1%} | {result['cost_cents']:.4f} "
+        f"| {result['latency_ms']:.0f} |\n"
+    )
+    with open(path, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        if not f.read():
+            f.write("# Model comparison\n\n" + header)
+        f.write(row)
+        fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def baseline(rows: list[dict]) -> float:
     return sum(predict(r["text"])["intent"] == r["intent"] for r in rows) / len(rows)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", default=DEFAULT_MODEL, choices=list(MODELS))
     parser.add_argument("--split", choices=["dev", "validation", "sealed"], default="validation")
     parser.add_argument("--limit", type=int, default=None, help="score only the first N rows (a quick, cheap run)")
+    parser.add_argument("--write-row", action="store_true", help="append the result to docs/model-comparison.md")
     args = parser.parse_args()
 
     rows = load_rows(args.split)[: args.limit]
     result = score(args.model, rows)
-    print(f"split={args.split} rows={len(rows)} model={args.model}")
+    print(f"split={args.split} rows={len(rows)} model={args.model} ({MODELS[args.model]})")
     print(f"model accuracy:    {result['accuracy']:.1%} ({result['errors']} errors counted as wrong)")
     print(f"keyword baseline:  {baseline(rows):.1%} on the same {len(rows)} rows")
     print(f"cost per conversation: {result['cost_cents']:.4f} cents")
     print(f"average latency:   {result['latency_ms']:.0f} ms")
+    if args.write_row:
+        write_row(args.model, args.split, result)
 
 
 if __name__ == "__main__":
