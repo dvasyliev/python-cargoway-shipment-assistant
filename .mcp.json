@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "cargoway": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--env-file", ".env", "python", "mcp_server.py"],
+      "env": {}
+    }
+  }
+}
