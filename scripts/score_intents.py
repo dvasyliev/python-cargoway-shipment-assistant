@@ -41,7 +41,7 @@ def call(row: dict, model: str) -> Parsed | Exception:
 
 
 def score(model: str, rows: list[dict]) -> dict:
-    correct = errors = 0
+    correct = urgency_errors = errors = 0
     cost = latency = 0.0
     with ThreadPoolExecutor(max_workers=8) as pool:  # the calls wait for the network, so run them together
         results = list(pool.map(lambda row: call(row, model), rows))
@@ -51,12 +51,14 @@ def score(model: str, rows: list[dict]) -> dict:
             print(f"  error on {row['id']}: {type(parsed).__name__}")
             continue
         correct += parsed.value.intent == row["intent"]
+        urgency_errors += parsed.value.intent == "refund_request" and parsed.value.urgency != "high"  # a refund request is always urgent
         cost += parsed.cost_cents
         latency += parsed.latency_ms
     answered = len(rows) - errors
     return {
         "accuracy": correct / len(rows),
         "errors": errors,
+        "urgency_errors": urgency_errors,
         "cost_cents": cost / answered if answered else 0.0,
         "latency_ms": latency / answered if answered else 0.0,
     }
@@ -98,6 +100,7 @@ def main() -> None:
     result = score(args.model, rows)
     print(f"split={args.split} rows={len(rows)} model={args.model} ({MODELS[args.model]})")
     print(f"model accuracy:    {result['accuracy']:.1%} ({result['errors']} errors counted as wrong)")
+    print(f"urgency errors: {result['urgency_errors']}")
     print(f"keyword baseline:  {baseline(rows):.1%} on the same {len(rows)} rows")
     print(f"cost per conversation: {result['cost_cents']:.4f} cents")
     print(f"average latency:   {result['latency_ms']:.0f} ms")
