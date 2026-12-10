@@ -18,7 +18,7 @@ from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
 from app.models import Customer
 from app.prompts import system_content
-from app.tools import handoff, refund, shipment
+from app.tools import handoff, policy, refund, shipment
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ MAX_STEPS = 5
 
 INTENT_NOTE = "The first reading of the message says: intent {intent}, urgency {urgency}."
 
-TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA]
+TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA, policy.TOOL_SCHEMA]
 
 
 @dataclass
@@ -58,6 +58,8 @@ def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
     """The server adds the customer number. The model never chooses whose data it reads."""
     if name == "get_shipment_status":
         return shipment.get_shipment_status(arguments.get("shipment_number", ""), customer_id)
+    if name == "search_policies":
+        return policy.search_policies(arguments.get("question", ""))
     if name == "create_refund_draft":
         return refund.create_refund_draft(arguments.get("shipment_number", ""), customer_id)
     return {"error": f"unknown tool {name}"}

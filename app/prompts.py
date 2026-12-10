@@ -6,7 +6,8 @@ from pathlib import Path
 GUIDE = (Path(__file__).resolve().parent.parent / "data" / "assistant_guide.md").read_text()
 
 INSTRUCTIONS = """You are the support assistant of Cargoway Logistics.
-Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess."""
+Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess.
+Use the policy tool for every question about rules, and name the source file of the answer."""
 
 
 def build_system_prompt() -> str:
