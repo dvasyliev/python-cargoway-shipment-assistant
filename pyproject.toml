@@ -12,6 +12,7 @@ dependencies = [
     "langfuse>=5.3.0",
     "mcp==2.3.0",
     "openai>=3.65.0",
+    "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
     "tenacity>=9.2.1",
     "uvicorn>=0.56.0",

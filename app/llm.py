@@ -167,6 +167,15 @@ def stream_text(
     yield "reply", _chat_reply(model, final, started)
 
 
+EMBEDDING_MODEL = "text-embedding-3-small"  # 1536 numbers per text
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    """One vector per text. The same model must embed the policies and the questions."""
+    response = _openai().embeddings.create(model=EMBEDDING_MODEL, input=texts, timeout=TIMEOUT)
+    return [item.embedding for item in response.data]
+
+
 if __name__ == "__main__":
     class Greeting(BaseModel):
         text: str
