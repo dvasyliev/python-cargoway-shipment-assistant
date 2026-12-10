@@ -1,0 +1,44 @@
+name: Eval gate
+
+on:
+  pull_request:
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    services:
+      pilot-db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: pilot
+          POSTGRES_PASSWORD: pilot
+          POSTGRES_DB: pilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pilot -d pilot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Pull requests from forks do not get this secret.
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      DATABASE_URL: postgresql://pilot:pilot@localhost:5432/pilot
+      SHIPMENT_SOURCE: fixtures
+      LANGFUSE_TRACING_ENABLED: "false"
+      EVAL_LIMIT: "20"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Create the tables
+        run: |
+          for file in db/*.sql; do
+            PGPASSWORD=pilot psql -h localhost -U pilot -d pilot \
+              -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+      - name: Evals
+        if: ${{ env.OPENAI_API_KEY != '' }}
+        run: uv run pytest -m "not slow" tests/evals
