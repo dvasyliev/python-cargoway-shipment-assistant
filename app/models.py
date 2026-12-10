@@ -5,6 +5,13 @@ from datetime import date
 from pydantic import BaseModel
 
 
+class Customer(BaseModel):
+    customer_id: str
+    name: str
+    email: str
+    phone: str
+
+
 class Shipment(BaseModel):
     shipment_number: str
     customer_id: str

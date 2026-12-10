@@ -7,8 +7,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.intent import Intent, extract_intent
+from app.intent import extract_intent
 from app.llm import DEFAULT_MODEL, chat, stream_text
+from app.mask import mask
+from app.models import Customer
 from app.tools import shipment
 
 CONVERSATIONS = Path(__file__).resolve().parents[1] / "data" / "conversations.csv"
@@ -37,10 +39,22 @@ def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
     return {"error": f"unknown tool {name}"}
 
 
-def start_messages(text: str, history: list[dict] | None, intent: Intent) -> list[dict]:
-    """The system prompt carries the intent that was read first."""
+def masked(text: str, customer: Customer) -> str:
+    return mask(text, customer.name, customer.email, customer.phone)
+
+
+def start_messages(
+    text: str, history: list[dict] | None, customer_id: str, model: str, verbose: bool = False
+) -> list[dict]:
+    """The messages the model gets. Personal details are masked first, so no model call ever sees them."""
+    customer = shipment.get_customer(customer_id)
+    safe_text = masked(text, customer)
+    intent = extract_intent(safe_text, model)
+    if verbose:
+        print(f"intent: {intent.intent} urgency: {intent.urgency}")
     system = SYSTEM_PROMPT.format(intent=intent.intent, urgency=intent.urgency)
-    return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": text}]
+    safe_history = [{**turn, "content": masked(turn["content"], customer)} for turn in history or []]
+    return [{"role": "system", "content": system}, *safe_history, {"role": "user", "content": safe_text}]
 
 
 def stream_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
@@ -49,7 +63,7 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
 
     The last event is `done` with the steps, the cost and the outcome.
     """
-    messages = start_messages(text, history, extract_intent(text, model))
+    messages = start_messages(text, history, customer_id, model)
     cost = 0.0
     for step in range(1, MAX_STEPS + 1):
         reply = None
@@ -74,10 +88,7 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
 
 def run_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
               verbose: bool = False) -> AgentResult:
-    intent = extract_intent(text, model)
-    if verbose:
-        print(f"intent: {intent.intent} urgency: {intent.urgency}")
-    messages = start_messages(text, history, intent)
+    messages = start_messages(text, history, customer_id, model, verbose)
     cost = 0.0
     for step in range(1, MAX_STEPS + 1):
         reply = chat(messages, TOOLS, model)
@@ -98,6 +109,7 @@ if __name__ == "__main__":
     parser.add_argument("text", nargs="?", help="the customer message")
     parser.add_argument("--customer", default="C-1001")
     parser.add_argument("--row", help="run a row of data/conversations.csv, for example m002")
+    parser.add_argument("--show-prompt", action="store_true", help="print the text the model gets, after masking")
     args = parser.parse_args()
     text, customer = args.text, args.customer
     if args.row:
@@ -107,5 +119,8 @@ if __name__ == "__main__":
         print(f"row {args.row}: {text}")
     if not text:
         parser.error("give a message or --row")
+    if args.show_prompt:
+        print(f"model gets: {masked(text, shipment.get_customer(customer))}")
+        raise SystemExit  # only show the prompt: no model call, no cost
     result = run_agent(text, customer, verbose=True)
     print(f"answer: {result.answer}")
