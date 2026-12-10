@@ -14,17 +14,17 @@ TOOL_SCHEMA = {
             "type": "object",
             "properties": {
                 "shipment_number": {"type": "string", "description": "The shipment number, for example CW-1001"},
-                "customer_id": {"type": "string", "description": "The customer number, for example C-1001"},
             },
-            "required": ["shipment_number", "customer_id"],
+            "required": ["shipment_number"],
         },
     },
 }
 
 
 def get_shipment_status(shipment_number: str, customer_id: str) -> dict:
+    """Only the owner sees a shipment: another customer gets the same answer as for a number that does not exist."""
     for shipment in json.loads(DATA.read_text())["shipments"]:
-        if shipment["shipment_number"] == shipment_number.strip().upper():
+        if shipment["shipment_number"] == shipment_number.strip().upper() and shipment["customer_id"] == customer_id:
             return {
                 "shipment_number": shipment["shipment_number"],
                 "status": shipment["status"],
