@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.29.0",
     "openai>=3.65.0",
     "psycopg[binary]>=3.3.9",
+    "tenacity>=9.2.1",
     "uvicorn>=0.56.0",
 ]
 
