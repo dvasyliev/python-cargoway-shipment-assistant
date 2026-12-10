@@ -6,6 +6,7 @@ from pathlib import Path
 
 import psycopg
 
+from app import db
 from app.models import Customer, Shipment
 
 STATUS = {"PRC": "processing", "TRN": "in_transit", "OFD": "out_for_delivery", "DLV": "delivered"}
@@ -68,6 +69,20 @@ def _from_erp(shipment_number: str, customer_id: str) -> Shipment | None:
     )
 
 
+def _last_event(shipment_number: str) -> str | None:
+    """The newest carrier event, imported from the nightly file."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT event, event_time FROM shipment_events WHERE shipment_number = %s "
+            "ORDER BY event_time DESC LIMIT 1",
+            (shipment_number,),
+        ).fetchone()
+    if row is None:
+        return None
+    event, when = row
+    return f"{event} on {when:%Y-%m-%d}"
+
+
 def get_customer(customer_id: str) -> Customer:
     """Name, email and phone of the signed-in customer, for masking. An unknown customer has empty details."""
     empty = Customer(customer_id=customer_id, name="", email="", phone="")
@@ -91,6 +106,8 @@ def get_shipment_status(shipment_number: str, customer_id: str) -> dict:
     shipment = _from_fixtures(number, customer_id) if source == "fixtures" else _from_erp(number, customer_id)
     if shipment is None:
         return {"error": "not_found"}
+    if source != "fixtures":
+        shipment.last_event = _last_event(shipment.shipment_number)
     return {
         "shipment_number": shipment.shipment_number,
         "status": shipment.status,
