@@ -1,7 +1,8 @@
 """The only module that talks to the model providers (OpenAI and Anthropic)."""
 
+import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import Any, TypeVar, cast
 
@@ -32,6 +33,25 @@ class Parsed:
     output_tokens: int
     cost_cents: float
     latency_ms: int
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict
+
+
+@dataclass
+class ChatReply:
+    """One answer of a chat model that may call tools."""
+
+    content: str
+    tool_calls: list[ToolCall]
+    message: dict  # the assistant message to append to the conversation
+    cost_cents: float
+    latency_ms: int
+    usage: dict = field(default_factory=dict)
 
 
 def cost_cents(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -79,6 +99,56 @@ def parse(model: str, messages: list[dict], schema: type[T]) -> Parsed:
         cost_cents=cost_cents(model, tokens_in, tokens_out),
         latency_ms=round((time.monotonic() - started) * 1000),
     )
+
+
+def _responses_input(messages: list[dict]) -> list[dict]:
+    """Chat-style messages (system, user, assistant, tool) as input items of the Responses API."""
+    items: list[dict] = []
+    for m in messages:
+        if m["role"] == "tool":
+            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": m["content"]})
+        elif "output" in m:  # the model's own reply: its reasoning, text and tool calls go back unchanged
+            items.extend(m["output"])
+        else:
+            items.append({"role": m["role"], "content": m["content"]})
+    return items
+
+
+def _request(model: str, messages: list[dict], tools: list[dict] | None) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"model": model, "input": _responses_input(messages), "timeout": TIMEOUT}
+    if tools:
+        kwargs["tools"] = [{"type": "function", **t["function"]} for t in tools]
+    return kwargs
+
+
+def _chat_reply(model: str, response: Any, started: float) -> ChatReply:
+    calls = [
+        ToolCall(id=item.call_id, name=item.name, arguments=json.loads(item.arguments or "{}"))
+        for item in response.output
+        if item.type == "function_call"
+    ]
+    usage = response.usage
+    tokens = {
+        "input": usage.input_tokens if usage else 0,
+        "output": usage.output_tokens if usage else 0,
+        "cached": usage.input_tokens_details.cached_tokens if usage else 0,
+    }
+    output = [item.model_dump(exclude={"parsed_arguments"}, exclude_none=True) for item in response.output]
+    return ChatReply(
+        content=response.output_text,
+        tool_calls=calls,
+        message={"role": "assistant", "content": response.output_text, "output": output},
+        cost_cents=cost_cents(model, tokens["input"], tokens["output"]),
+        latency_ms=round((time.monotonic() - started) * 1000),
+        usage=tokens,
+    )
+
+
+def chat(messages: list[dict], tools: list[dict] | None = None, model: str = DEFAULT_MODEL) -> ChatReply:
+    """One chat turn with optional function tools (OpenAI models)."""
+    started = time.monotonic()
+    response = _openai().responses.create(**_request(model, messages, tools))
+    return _chat_reply(model, response, started)
 
 
 if __name__ == "__main__":
