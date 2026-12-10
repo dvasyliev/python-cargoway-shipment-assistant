@@ -67,6 +67,11 @@ def chat_events(message: str, history: list[dict], customer_id: str) -> Iterator
         yield {"type": "error", "message": "The assistant could not answer right now. Please try again."}
 
 
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(ROOT / "static" / "index.html")
