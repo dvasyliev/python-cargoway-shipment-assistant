@@ -13,6 +13,7 @@ from pathlib import Path
 from langfuse import get_client, observe
 
 from app import db, spend
+from app.guards import strip_outside_links
 from app.intent import extract
 from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
@@ -52,6 +53,22 @@ def hand_over(customer_id: str, question: str, reason: str) -> AgentResult:
     """A person takes over. The customer always gets an answer, even when the model is down."""
     result = handoff.hand_over(customer_id, question, reason)
     return AgentResult(result["message"], 0, 0.0, outcome="handed over")
+
+
+def filtered(events: Iterator[tuple], replies: list) -> Iterator[str]:
+    """Only whole words leave, so a link is never cut in two."""
+    held = ""
+    for kind, value in events:
+        if kind != "text":
+            replies.append(value)
+            continue
+        held += value
+        cut = max(held.rfind(" "), held.rfind("\n")) + 1
+        if cut:
+            yield strip_outside_links(held[:cut])
+            held = held[cut:]
+    if held:
+        yield strip_outside_links(held)
 
 
 def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
@@ -100,12 +117,11 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
             return
         messages, cost = start_messages(text, history, customer_id, model)
         for step in range(1, MAX_STEPS + 1):
-            reply = None
-            for kind, value in stream_text(messages, TOOLS, model):
-                if kind == "text":
-                    yield {"type": "text", "text": value}
-                else:
-                    reply = value
+            replies: list = []
+            events = stream_text(messages, TOOLS, model)
+            for safe in filtered(events, replies):
+                yield {"type": "text", "text": safe}
+            reply = replies[0] if replies else None
             if reply is None:
                 break
             cost += reply.cost_cents
@@ -150,7 +166,8 @@ def run_agent(text: str, customer_id: str, history: list[dict] | None = None, mo
                 usage[key] += reply.usage.get(key, 0)
             messages.append(reply.message)
             if not reply.tool_calls:
-                return AgentResult(reply.content, step, cost, draft=draft, usage=usage)
+                answer = strip_outside_links(reply.content)
+                return AgentResult(answer, step, cost, draft=draft, usage=usage)
             for call in reply.tool_calls:
                 if call.name == "hand_over_to_person":
                     return hand_over(customer_id, text, call.arguments.get("reason", "customer asked for a person"))
