@@ -5,16 +5,19 @@ import csv
 import json
 import logging
 import os
+import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from langfuse import get_client, observe
 
-from app.intent import extract_intent
+from app import db, spend
+from app.intent import extract
 from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
 from app.models import Customer
+from app.prompts import system_content
 from app.tools import handoff, refund, shipment
 
 log = logging.getLogger(__name__)
@@ -23,9 +26,7 @@ CONVERSATIONS = Path(__file__).resolve().parents[1] / "data" / "conversations.cs
 
 MAX_STEPS = 5
 
-SYSTEM_PROMPT = """You are the support assistant of Cargoway Logistics.
-Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess.
-The first reading of the message says: intent {intent}, urgency {urgency}."""
+INTENT_NOTE = "The first reading of the message says: intent {intent}, urgency {urgency}."
 
 TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA]
 
@@ -37,6 +38,7 @@ class AgentResult:
     cost_cents: float
     outcome: str = "answered"
     draft: dict | None = None
+    usage: dict = field(default_factory=dict)  # input, cached and output tokens of the whole conversation
 
 
 def draft_of(result: dict) -> dict | None:
@@ -67,16 +69,17 @@ def masked(text: str, customer: Customer) -> str:
 
 def start_messages(
     text: str, history: list[dict] | None, customer_id: str, model: str, verbose: bool = False
-) -> list[dict]:
-    """The messages the model gets. Personal details are masked first, so no model call ever sees them."""
+) -> tuple[list[dict], float]:
+    """The messages the model gets, masked first, and the cost in cents of reading the intent."""
     customer = shipment.get_customer(customer_id)
     safe_text = masked(text, customer)
-    intent = extract_intent(safe_text, model)
+    parsed = extract(safe_text, model)
+    intent = parsed.value
     if verbose:
         print(f"intent: {intent.intent} urgency: {intent.urgency}")
-    system = SYSTEM_PROMPT.format(intent=intent.intent, urgency=intent.urgency)
+    system = system_content(INTENT_NOTE.format(intent=intent.intent, urgency=intent.urgency))
     safe_history = [{**turn, "content": masked(turn["content"], customer)} for turn in history or []]
-    return [{"role": "system", "content": system}, *safe_history, {"role": "user", "content": safe_text}]
+    return [{"role": "system", "content": system}, *safe_history, {"role": "user", "content": safe_text}], parsed.cost_cents
 
 
 @observe(name="stream_agent", capture_input=False, capture_output=False)  # the raw text is not masked
@@ -88,7 +91,12 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
     """
     cost = 0.0
     try:
-        messages = start_messages(text, history, customer_id, model)
+        if spend.over_limit(customer_id):  # the customer's daily budget is used up: a person answers
+            handed = hand_over(customer_id, text, "the daily spending limit is reached")
+            yield {"type": "text", "text": handed.answer}
+            yield {"type": "done", "steps": 0, "cost_cents": 0.0, "outcome": handed.outcome}
+            return
+        messages, cost = start_messages(text, history, customer_id, model)
         for step in range(1, MAX_STEPS + 1):
             reply = None
             for kind, value in stream_text(messages, TOOLS, model):
@@ -128,14 +136,19 @@ def run_agent(text: str, customer_id: str, history: list[dict] | None = None, mo
               verbose: bool = False) -> AgentResult:
     cost = 0.0
     draft = None
+    usage = {"input": 0, "cached": 0, "output": 0}
     try:
-        messages = start_messages(text, history, customer_id, model, verbose)
+        if spend.over_limit(customer_id):  # the customer's daily budget is used up: a person answers
+            return hand_over(customer_id, text, "the daily spending limit is reached")
+        messages, cost = start_messages(text, history, customer_id, model, verbose)
         for step in range(1, MAX_STEPS + 1):
             reply = chat(messages, TOOLS, model)
             cost += reply.cost_cents
+            for key in usage:
+                usage[key] += reply.usage.get(key, 0)
             messages.append(reply.message)
             if not reply.tool_calls:
-                return AgentResult(reply.content, step, cost, draft=draft)
+                return AgentResult(reply.content, step, cost, draft=draft, usage=usage)
             for call in reply.tool_calls:
                 if call.name == "hand_over_to_person":
                     return hand_over(customer_id, text, call.arguments.get("reason", "customer asked for a person"))
@@ -171,5 +184,11 @@ if __name__ == "__main__":
     result = run_agent(text, customer, verbose=True)
     print(f"answer: {result.answer}")
     print(f"outcome: {result.outcome}")
+    usage = result.usage or {"input": 0, "cached": 0, "output": 0}
+    print(f"usage: input={usage['input']} cached={usage['cached']} output={usage['output']} cost={result.cost_cents:.4f} cents")
+    # A console run is a conversation too: it is written to the log, so it counts in the daily limit.
+    entry = {"question": text, "answer": result.answer, "outcome": result.outcome, "first_answer_ms": None,
+             "cost_cents": result.cost_cents}
+    db.log_conversation(str(uuid.uuid4()), customer, entry)
     if os.environ.get("LANGFUSE_TRACING_ENABLED", "true").lower() == "true":
         get_client().flush()  # a short console run ends before the traces are sent, so send them now

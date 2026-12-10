@@ -55,9 +55,10 @@ class ChatReply:
     usage: dict = field(default_factory=dict)
 
 
-def cost_cents(model: str, input_tokens: int, output_tokens: int) -> float:
+def cost_cents(model: str, input_tokens: int, output_tokens: int, cached: int = 0, written: int = 0) -> float:
     price_in, price_out = PRICES.get(model, PRICES[DEFAULT_MODEL])
-    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000 * 100
+    billed = input_tokens - (0.95 if model == DEFAULT_MODEL else 0.9) * cached + 0.25 * written  # read 0.05x or 0.1x, write 1.25x
+    return (billed * price_in + output_tokens * price_out) / 1_000_000 * 100
 
 
 @cache
@@ -133,13 +134,14 @@ def _chat_reply(model: str, response: Any, started: float) -> ChatReply:
         "input": usage.input_tokens if usage else 0,
         "output": usage.output_tokens if usage else 0,
         "cached": usage.input_tokens_details.cached_tokens if usage else 0,
+        "written": usage.input_tokens_details.cache_write_tokens if usage else 0,
     }
     output = [item.model_dump(exclude={"parsed_arguments"}, exclude_none=True) for item in response.output]
     return ChatReply(
         content=response.output_text,
         tool_calls=calls,
         message={"role": "assistant", "content": response.output_text, "output": output},
-        cost_cents=cost_cents(model, tokens["input"], tokens["output"]),
+        cost_cents=cost_cents(model, tokens["input"], tokens["output"], tokens["cached"], tokens["written"]),
         latency_ms=round((time.monotonic() - started) * 1000),
         usage=tokens,
     )
