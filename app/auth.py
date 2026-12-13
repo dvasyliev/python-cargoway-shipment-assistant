@@ -12,6 +12,7 @@ from pathlib import Path
 from app import db
 
 CODE_TTL = timedelta(minutes=10)
+MAX_ATTEMPTS = 5
 
 
 SECRET_FILE = Path(__file__).resolve().parent.parent / "data" / ".session_secret"
@@ -73,14 +74,22 @@ def request_code(email: str) -> None:
 
 
 def verify_code(email: str, code: str) -> dict | None:
-    """The customer for the right code of the newest code request; otherwise None."""
+    """The customer for a right, fresh, unused code; otherwise None."""
     email = email.strip().lower()
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT code_hash FROM login_codes WHERE email = %s ORDER BY id DESC LIMIT 1",
+            "SELECT id, code_hash, expires_at, attempts FROM login_codes "
+            "WHERE email = %s AND used = FALSE ORDER BY id DESC LIMIT 1",
             (email,),
         ).fetchone()
-        if row is None or not hmac.compare_digest(row[0], hash_code(email, code.strip())):
+        if row is None:
             return None
+        code_id, code_hash, expires_at, attempts = row
+        if expires_at < datetime.now(UTC) or attempts >= MAX_ATTEMPTS:
+            return None
+        conn.execute("UPDATE login_codes SET attempts = attempts + 1 WHERE id = %s", (code_id,))
+        if not hmac.compare_digest(code_hash, hash_code(email, code.strip())):
+            return None
+        conn.execute("UPDATE login_codes SET used = TRUE WHERE id = %s", (code_id,))
         customer = conn.execute("SELECT customer_id, role FROM customers WHERE email = %s", (email,)).fetchone()
     return {"email": email, "customer_id": customer[0], "role": customer[1]} if customer else None
