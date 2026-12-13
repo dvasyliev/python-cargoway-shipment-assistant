@@ -8,17 +8,19 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.middleware.sessions import SessionMiddleware
 
-from app import db
+from app import auth, db
 from app.agent import stream_agent
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO_CUSTOMER = "C-1001"  # the server decides who is asking; real sign-in comes in a later lesson
+DEMO_CUSTOMER = "C-1001"  # only for the console run at the bottom
 
 app = FastAPI(title="Cargoway Shipment Assistant")
+app.add_middleware(SessionMiddleware, secret_key=auth.session_secret())
 
 
 class Turn(BaseModel):
@@ -31,15 +33,24 @@ class ChatRequest(BaseModel):
     history: list[Turn] = []
 
 
+class CodeRequest(BaseModel):
+    email: str
+
+
+class VerifyRequest(BaseModel):
+    email: str
+    code: str
+
+
 class FeedbackRequest(BaseModel):
     conversation_id: str
     resolved: bool
 
 
-def chat_events(message: str, history: list[dict]) -> Iterator[dict]:
+def chat_events(message: str, history: list[dict], customer_id: str) -> Iterator[dict]:
     """The events of one answer. A model failure becomes an `error` event, never a broken stream."""
     try:
-        yield from stream_agent(message, DEMO_CUSTOMER, history)
+        yield from stream_agent(message, customer_id, history)
     except Exception:
         yield {"type": "error", "message": "The assistant could not answer right now. Please try again."}
 
@@ -50,14 +61,17 @@ def index() -> FileResponse:
 
 
 @app.post("/chat")
-def chat(request: ChatRequest, background: BackgroundTasks) -> StreamingResponse:
+def chat(request: ChatRequest, http: Request, background: BackgroundTasks) -> StreamingResponse:
+    customer_id = http.session.get("customer_id")  # who is asking comes from the session, never from the request
+    if not customer_id:
+        raise HTTPException(401, "Sign in first")
     conversation_id = str(uuid.uuid4())
     history = [turn.model_dump() for turn in request.history]
     entry = {"question": request.message, "answer": "", "outcome": "answered", "first_answer_ms": None, "cost_cents": 0}
 
     def stream() -> Iterator[str]:
         started = time.monotonic()
-        for event in chat_events(request.message, history):
+        for event in chat_events(request.message, history, customer_id):
             if event["type"] == "text":
                 if entry["first_answer_ms"] is None:  # the customer waits for the first piece, not for the whole answer
                     entry["first_answer_ms"] = round((time.monotonic() - started) * 1000)
@@ -70,8 +84,36 @@ def chat(request: ChatRequest, background: BackgroundTasks) -> StreamingResponse
             yield json.dumps(event) + "\n"
 
     # The log is written after the last chunk has been sent, so it never slows the answer down.
-    background.add_task(db.log_conversation, conversation_id, DEMO_CUSTOMER, entry)
+    background.add_task(db.log_conversation, conversation_id, customer_id, entry)
     return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"X-Conversation-Id": conversation_id})
+
+
+@app.post("/auth/request-code")
+def request_code(body: CodeRequest) -> dict:
+    auth.request_code(body.email)
+    return {"sent": True}  # the same answer for a known and an unknown email
+
+
+@app.post("/auth/verify")
+def verify(body: VerifyRequest, http: Request) -> dict:
+    customer = auth.verify_code(body.email, body.code)
+    if customer is None:
+        raise HTTPException(401, "The code is wrong or expired")
+    http.session.update(email=customer["email"], customer_id=customer["customer_id"], role=customer["role"])
+    return {"email": customer["email"]}
+
+
+@app.post("/auth/logout")
+def logout(http: Request) -> dict:
+    http.session.clear()
+    return {"signed_out": True}
+
+
+@app.get("/auth/me")
+def me(http: Request) -> dict:
+    if not http.session.get("customer_id"):
+        raise HTTPException(401, "Not signed in")
+    return {"email": http.session["email"], "customer_id": http.session["customer_id"], "role": http.session.get("role", "customer")}
 
 
 @app.post("/feedback")
@@ -82,5 +124,5 @@ def feedback(request: FeedbackRequest) -> dict:
 
 
 if __name__ == "__main__":
-    for event in chat_events(" ".join(sys.argv[1:]), []):
+    for event in chat_events(" ".join(sys.argv[1:]), [], DEMO_CUSTOMER):
         print(json.dumps(event))
