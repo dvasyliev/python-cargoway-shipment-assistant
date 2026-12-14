@@ -18,6 +18,22 @@ services:
       timeout: 3s
       retries: 10
 
+  pilot-db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: pilot
+      POSTGRES_PASSWORD: pilot
+      POSTGRES_DB: pilot
+    ports:
+      - "5433:5432"
+    volumes:
+      - pilot-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pilot -d pilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   mocks:
     build: ./mocks
     ports:
@@ -28,3 +44,6 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+volumes:
+  pilot-data:
