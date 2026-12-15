@@ -6,7 +6,7 @@ from pathlib import Path
 
 import psycopg
 
-from app.models import Shipment
+from app.models import Customer, Shipment
 
 STATUS = {"PRC": "processing", "TRN": "in_transit", "OFD": "out_for_delivery", "DLV": "delivered"}
 
@@ -66,6 +66,22 @@ def _from_erp(shipment_number: str, customer_id: str) -> Shipment | None:
         delivered_date=delivered,
         fee_cents=fee,
     )
+
+
+def get_customer(customer_id: str) -> Customer:
+    """Name, email and phone of the signed-in customer, for masking. An unknown customer has empty details."""
+    empty = Customer(customer_id=customer_id, name="", email="", phone="")
+    if os.environ.get("SHIPMENT_SOURCE", "erp") == "fixtures":
+        for item in json.loads(DATA.read_text())["customers"]:
+            if item["customer_id"] == customer_id:
+                return Customer(**item)
+        return empty
+    url = os.environ.get("ERP_DATABASE_URL", "postgresql://erp_reader:erp_reader@localhost:5434/erp")
+    with psycopg.connect(url) as conn:
+        row = conn.execute("SELECT NM, EML, PHN FROM TBL_CUST WHERE CUST_NO = %s", (customer_id,)).fetchone()
+    if row is None:
+        return empty
+    return Customer(customer_id=customer_id, name=row[0], email=row[1], phone=row[2] or "")
 
 
 def get_shipment_status(shipment_number: str, customer_id: str) -> dict:
