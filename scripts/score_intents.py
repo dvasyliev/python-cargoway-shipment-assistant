@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import fcntl
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,6 +12,13 @@ from app.llm import DEFAULT_MODEL, Parsed
 from scripts.keyword_rules import predict
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The models we compare: name -> provider
+MODELS = {
+    "gpt-6.1-terra": "OpenAI",
+    "gpt-6-luna": "OpenAI",
+    "claude-haiku-5-5": "Anthropic",
+}
 
 
 def load_rows(split: str) -> list[dict]:
@@ -51,6 +59,17 @@ def score(model: str, rows: list[dict]) -> dict:
     }
 
 
+def write_row(model: str, split: str, result: dict) -> None:
+    path = ROOT / "docs" / "model-comparison.md"
+    row = (
+        f"| {model} | {split} | {result['accuracy']:.1%} "
+        f"| {result['cost_cents']:.4f} | {result['latency_ms']:.0f} |\n"
+    )
+    with open(path, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.write(row)
+
+
 def baseline(rows: list[dict]) -> float:
     hits = sum(predict(r["text"])["intent"] == r["intent"] for r in rows)
     return hits / len(rows)
@@ -58,18 +77,24 @@ def baseline(rows: list[dict]) -> float:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--model", default=DEFAULT_MODEL, choices=list(MODELS)
+    )
     parser.add_argument(
         "--split",
         choices=["dev", "validation", "sealed"],
         default="validation",
     )
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--write-row", action="store_true")
     args = parser.parse_args()
 
     rows = load_rows(args.split)[: args.limit]
     result = score(args.model, rows)
-    print(f"split={args.split} rows={len(rows)} model={args.model}")
+    print(
+        f"split={args.split} rows={len(rows)} "
+        f"model={args.model} ({MODELS[args.model]})"
+    )
     print(
         f"model accuracy:    {result['accuracy']:.1%} "
         f"({result['errors']} errors counted as wrong)"
@@ -77,6 +102,8 @@ def main() -> None:
     print(f"keyword baseline:  {baseline(rows):.1%}")
     print(f"cost per conversation: {result['cost_cents']:.4f} cents")
     print(f"average latency:   {result['latency_ms']:.0f} ms")
+    if args.write_row:
+        write_row(args.model, args.split, result)
 
 
 if __name__ == "__main__":
