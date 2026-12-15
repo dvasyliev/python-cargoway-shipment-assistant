@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.llm import DEFAULT_MODEL, Parsed, parse
+from app.rules import apply_rules
 
 SYSTEM_PROMPT = """You read messages from customers of Cargoway Logistics
 and fill in a form.
@@ -44,7 +45,9 @@ def extract(text: str, model: str = DEFAULT_MODEL) -> Parsed:
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": text},
     ]
-    return parse(model, messages, Intent)
+    parsed = parse(model, messages, Intent)
+    parsed.value = apply_rules(parsed.value, text)
+    return parsed
 
 
 def extract_intent(text: str, model: str = DEFAULT_MODEL) -> Intent:
