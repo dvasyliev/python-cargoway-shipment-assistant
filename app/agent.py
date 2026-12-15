@@ -16,7 +16,6 @@ MAX_STEPS = 5
 
 SYSTEM_PROMPT = """You are the support assistant of Cargoway Logistics.
 Answer in short, simple English. Use the shipment tool for every question about a shipment and never guess.
-The customer you talk to has the customer number {customer_id}.
 The first reading of the message says: intent {intent}, urgency {urgency}."""
 
 TOOLS = [shipment.TOOL_SCHEMA]
@@ -30,9 +29,10 @@ class AgentResult:
     outcome: str = "answered"
 
 
-def run_tool(name: str, arguments: dict) -> dict:
+def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
+    """The server adds the customer number. The model never chooses whose data it reads."""
     if name == "get_shipment_status":
-        return shipment.get_shipment_status(**arguments)
+        return shipment.get_shipment_status(arguments.get("shipment_number", ""), customer_id)
     return {"error": f"unknown tool {name}"}
 
 
@@ -41,7 +41,7 @@ def run_agent(text: str, customer_id: str, history: list[dict] | None = None, mo
     intent = extract_intent(text, model)
     if verbose:
         print(f"intent: {intent.intent} urgency: {intent.urgency}")
-    system = SYSTEM_PROMPT.format(customer_id=customer_id, intent=intent.intent, urgency=intent.urgency)
+    system = SYSTEM_PROMPT.format(intent=intent.intent, urgency=intent.urgency)
     messages = [{"role": "system", "content": system}]
     messages += history or []
     messages.append({"role": "user", "content": text})
@@ -53,7 +53,7 @@ def run_agent(text: str, customer_id: str, history: list[dict] | None = None, mo
         if not reply.tool_calls:
             return AgentResult(reply.content, step, cost)
         for call in reply.tool_calls:
-            result = run_tool(call.name, call.arguments)
+            result = run_tool(call.name, call.arguments, customer_id)
             if verbose:
                 print(f"step {step}: {call.name}({json.dumps(call.arguments)}) -> {json.dumps(result)}")
             messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
