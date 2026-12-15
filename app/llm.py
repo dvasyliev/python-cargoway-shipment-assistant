@@ -1,27 +1,33 @@
-"""The only module that talks to the model providers."""
+"""The only module that talks to the model providers (OpenAI and Anthropic)."""
 
+import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
-from typing import Any
+from typing import Any, TypeVar, cast
 
 import anthropic
 import openai
+from openai.types.responses import ResponseInputParam
 from pydantic import BaseModel
 
 DEFAULT_MODEL = "gpt-6.1-terra"
-TIMEOUT = 30.0  # seconds
+TIMEOUT = 30.0  # seconds; a slow model must not block a customer for minutes
 
 # USD per one million tokens: (input, output)
 PRICES = {
     "gpt-6.1-terra": (1.00, 5.00),
     "gpt-6-luna": (0.10, 0.50),
-    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-haiku-5-5": (0.10, 0.50),  # prompts up to 100,000 tokens
 }
+
+T = TypeVar("T", bound=BaseModel)
 
 
 @dataclass
 class Parsed:
+    """A structured answer with its price tag."""
+
     value: Any
     input_tokens: int
     output_tokens: int
@@ -29,9 +35,28 @@ class Parsed:
     latency_ms: int
 
 
-def cost_cents(model: str, tokens_in: int, tokens_out: int) -> float:
-    price_in, price_out = PRICES[model]
-    return (tokens_in * price_in + tokens_out * price_out) / 10_000
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict
+
+
+@dataclass
+class ChatReply:
+    """One answer of a chat model that may call tools."""
+
+    content: str
+    tool_calls: list[ToolCall]
+    message: dict  # the assistant message to append to the conversation
+    cost_cents: float
+    latency_ms: int
+    usage: dict = field(default_factory=dict)
+
+
+def cost_cents(model: str, input_tokens: int, output_tokens: int) -> float:
+    price_in, price_out = PRICES.get(model, PRICES[DEFAULT_MODEL])
+    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000 * 100
 
 
 @cache
@@ -44,55 +69,93 @@ def _anthropic() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
 
-def _ask_openai(model: str, messages: list[dict], schema: type[BaseModel]):
-    reply = _openai().responses.parse(
-        model=model,
-        input=messages,
-        text_format=schema,
-        timeout=TIMEOUT,
-    )
-    return reply.output_parsed, reply.usage
-
-
-def _ask_claude(model: str, messages: list[dict], schema: type[BaseModel]):
-    system = "\n\n".join(
-        m["content"] for m in messages if m["role"] == "system"
-    )
-    reply = _anthropic().messages.parse(
-        model=model,
-        max_tokens=4096,
-        system=system or anthropic.omit,
-        messages=[m for m in messages if m["role"] != "system"],
-        output_format=schema,
-        timeout=TIMEOUT,
-    )
-    return reply.parsed_output, reply.usage
-
-
-def parse(model: str, messages: list[dict], schema: type[BaseModel]) -> Parsed:
-    ask = _ask_claude if model.startswith("claude") else _ask_openai
+def parse(model: str, messages: list[dict], schema: type[T]) -> Parsed:
+    """Ask a model for an answer that fits a Pydantic schema. Works for OpenAI and Claude models."""
     started = time.monotonic()
-    value, usage = ask(model, messages, schema)
-    latency_ms = round((time.monotonic() - started) * 1000)
+    if model.startswith("claude"):
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        reply = _anthropic().messages.parse(
+            model=model,
+            max_tokens=4096,  # thinking tokens count toward this limit too
+            system=system,
+            messages=[m for m in messages if m["role"] != "system"],
+            output_format=schema,
+            timeout=TIMEOUT,
+        )
+        value, tokens_in, tokens_out = reply.parsed_output, reply.usage.input_tokens, reply.usage.output_tokens
+    else:
+        reply = _openai().responses.parse(
+            model=model,
+            input=cast("ResponseInputParam", messages),
+            text_format=schema,
+            timeout=TIMEOUT,
+        )
+        usage = reply.usage
+        value, tokens_in, tokens_out = reply.output_parsed, usage.input_tokens if usage else 0, usage.output_tokens if usage else 0
     return Parsed(
         value=value,
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-        cost_cents=cost_cents(model, usage.input_tokens, usage.output_tokens),
-        latency_ms=latency_ms,
+        input_tokens=tokens_in,
+        output_tokens=tokens_out,
+        cost_cents=cost_cents(model, tokens_in, tokens_out),
+        latency_ms=round((time.monotonic() - started) * 1000),
     )
+
+
+def _responses_input(messages: list[dict]) -> list[dict]:
+    """Chat-style messages (system, user, assistant, tool) as input items of the Responses API."""
+    items: list[dict] = []
+    for m in messages:
+        if m["role"] == "tool":
+            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": m["content"]})
+        elif "output" in m:  # the model's own reply: its reasoning, text and tool calls go back unchanged
+            items.extend(m["output"])
+        else:
+            items.append({"role": m["role"], "content": m["content"]})
+    return items
+
+
+def _request(model: str, messages: list[dict], tools: list[dict] | None) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"model": model, "input": _responses_input(messages), "timeout": TIMEOUT}
+    if tools:
+        kwargs["tools"] = [{"type": "function", **t["function"]} for t in tools]
+    return kwargs
+
+
+def _chat_reply(model: str, response: Any, started: float) -> ChatReply:
+    calls = [
+        ToolCall(id=item.call_id, name=item.name, arguments=json.loads(item.arguments or "{}"))
+        for item in response.output
+        if item.type == "function_call"
+    ]
+    usage = response.usage
+    tokens = {
+        "input": usage.input_tokens if usage else 0,
+        "output": usage.output_tokens if usage else 0,
+        "cached": usage.input_tokens_details.cached_tokens if usage else 0,
+    }
+    output = [item.model_dump(exclude={"parsed_arguments"}, exclude_none=True) for item in response.output]
+    return ChatReply(
+        content=response.output_text,
+        tool_calls=calls,
+        message={"role": "assistant", "content": response.output_text, "output": output},
+        cost_cents=cost_cents(model, tokens["input"], tokens["output"]),
+        latency_ms=round((time.monotonic() - started) * 1000),
+        usage=tokens,
+    )
+
+
+def chat(messages: list[dict], tools: list[dict] | None = None, model: str = DEFAULT_MODEL) -> ChatReply:
+    """One chat turn with optional function tools (OpenAI models)."""
+    started = time.monotonic()
+    response = _openai().responses.create(**_request(model, messages, tools))
+    return _chat_reply(model, response, started)
 
 
 if __name__ == "__main__":
     class Greeting(BaseModel):
         text: str
 
-    hello = "Say hello to a Cargoway customer in one sentence."
-    for model in ("gpt-6.1-terra", "claude-haiku-5-5"):
-        message = {"role": "user", "content": hello}
-        result = parse(model, [message], Greeting)
-        print(model, result.value.text)
-        print(
-            f"tokens in={result.input_tokens} out={result.output_tokens} "
-            f"cost={result.cost_cents:.4f} cents, {result.latency_ms} ms"
-        )
+    for name in ("gpt-6.1-terra", "claude-haiku-5-5"):
+        result = parse(name, [{"role": "user", "content": "Say hello to a Cargoway customer in one sentence."}], Greeting)
+        print(f"{name}: {result.value.text!r} tokens={result.input_tokens}/{result.output_tokens} "
+              f"cost={result.cost_cents:.4f} cents latency={result.latency_ms} ms")
