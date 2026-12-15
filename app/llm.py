@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any, TypeVar, cast
@@ -149,6 +150,19 @@ def chat(messages: list[dict], tools: list[dict] | None = None, model: str = DEF
     started = time.monotonic()
     response = _openai().responses.create(**_request(model, messages, tools))
     return _chat_reply(model, response, started)
+
+
+def stream_text(
+    messages: list[dict], tools: list[dict] | None = None, model: str = DEFAULT_MODEL
+) -> Iterator[tuple[str, Any]]:
+    """One model step as a stream. Yields ("text", piece) for every piece of text, then ("reply", ChatReply)."""
+    started = time.monotonic()
+    with _openai().responses.stream(**_request(model, messages, tools)) as stream:
+        for event in stream:
+            if event.type == "response.output_text.delta":
+                yield "text", event.delta
+        final = stream.get_final_response()
+    yield "reply", _chat_reply(model, final, started)
 
 
 if __name__ == "__main__":

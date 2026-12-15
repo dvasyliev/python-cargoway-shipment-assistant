@@ -5,7 +5,10 @@ description = "Support assistant for Cargoway Logistics (course project)"
 requires-python = "==3.13.*"
 dependencies = [
     "anthropic>=2.20.0",
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
     "openai>=3.69.0",
+    "uvicorn>=0.57.0",
 ]
 
 [tool.pytest.ini_options]
