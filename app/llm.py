@@ -8,7 +8,7 @@ from functools import cache
 from typing import Any, TypeVar, cast
 
 import anthropic
-import openai
+from langfuse.openai import OpenAI  # every call goes to Langfuse
 from openai.types.responses import ResponseInputParam
 from pydantic import BaseModel
 
@@ -61,8 +61,8 @@ def cost_cents(model: str, input_tokens: int, output_tokens: int) -> float:
 
 
 @cache
-def _openai() -> openai.OpenAI:
-    return openai.OpenAI()
+def _openai() -> OpenAI:
+    return OpenAI()
 
 
 @cache

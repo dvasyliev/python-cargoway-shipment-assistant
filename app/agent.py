@@ -4,9 +4,12 @@ import argparse
 import csv
 import json
 import logging
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+from langfuse import get_client, observe
 
 from app.intent import extract_intent
 from app.llm import DEFAULT_MODEL, chat, stream_text
@@ -76,6 +79,8 @@ def start_messages(
     return [{"role": "system", "content": system}, *safe_history, {"role": "user", "content": safe_text}]
 
 
+# the raw text is not masked
+@observe(name="stream_agent", capture_input=False, capture_output=False)
 def stream_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
                  ) -> Iterator[dict]:
     """The same loop as run_agent, but the final answer arrives piece by piece as `text` events.
@@ -119,6 +124,8 @@ def stream_agent(text: str, customer_id: str, history: list[dict] | None = None,
     yield {"type": "done", "steps": MAX_STEPS, "cost_cents": cost, "outcome": "failed"}
 
 
+# the raw text is not masked
+@observe(name="run_agent", capture_input=False, capture_output=False)
 def run_agent(text: str, customer_id: str, history: list[dict] | None = None, model: str = DEFAULT_MODEL,
               verbose: bool = False) -> AgentResult:
     cost = 0.0
@@ -166,3 +173,5 @@ if __name__ == "__main__":
     result = run_agent(text, customer, verbose=True)
     print(f"answer: {result.answer}")
     print(f"outcome: {result.outcome}")
+    if os.environ.get("LANGFUSE_TRACING_ENABLED", "true").lower() == "true":
+        get_client().flush()  # send the traces before the program ends
