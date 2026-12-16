@@ -172,6 +172,17 @@ def chat(messages: list[dict], tools: list[dict] | None = None, model: str = DEF
     return _chat_reply(model, response, started)
 
 
+EMBEDDING_MODEL = "text-embedding-3-small"  # 1536 numbers per text
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    """One vector per text. Embed policies and questions with one model."""
+    response = _openai().embeddings.create(
+        model=EMBEDDING_MODEL, input=texts, timeout=TIMEOUT
+    )
+    return [item.embedding for item in response.data]
+
+
 def stream_text(
     messages: list[dict], tools: list[dict] | None = None, model: str = DEFAULT_MODEL
 ) -> Iterator[tuple[str, Any]]:
