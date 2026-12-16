@@ -29,11 +29,51 @@ services:
       - "5433:5432"
     volumes:
       - pilot-data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pilot -d pilot"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  pilot:
+    build: .
+    image: cargoway-pilot-local
+    profiles: ["pilot"]
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8000:8000"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      DATABASE_URL: postgresql://pilot:pilot@pilot-db:5432/pilot
+      SHIPMENT_SOURCE: erp
+      ERP_DATABASE_URL: postgresql://erp_reader:erp_reader@erp:5432/erp
+      MOCKS_URL: http://mocks:8100
+      CODE_DELIVERY: mailpit
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      LANGFUSE_TRACING_ENABLED: "false"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen('http://localhost:8000/health')
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      pilot-db:
+        condition: service_healthy
+      erp:
+        condition: service_healthy
+      mocks:
+        condition: service_started
+      mailpit:
+        condition: service_started
 
   mocks:
     build: ./mocks
