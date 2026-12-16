@@ -8,7 +8,7 @@ If a shipment is late, the customer can ask for a refund of the delivery fee. Th
 
 ## How long the customer has
 
-The customer must ask for the refund within 7 days after the delivery date. After that, the request goes to a staff member, who decides.
+The customer must ask for the refund within 14 days after the delivery date. After that, the request goes to a staff member, who decides.
 
 ## How a refund is paid
 

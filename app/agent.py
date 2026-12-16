@@ -18,7 +18,7 @@ from app.llm import DEFAULT_MODEL, chat, stream_text
 from app.mask import mask
 from app.models import Customer
 from app.prompts import system_content
-from app.tools import handoff, refund, shipment
+from app.tools import handoff, policy, refund, shipment
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ INTENT_NOTE = (
     "intent {intent}, urgency {urgency}."
 )
 
-TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA]
+TOOLS = [shipment.TOOL_SCHEMA, handoff.TOOL_SCHEMA, refund.TOOL_SCHEMA, policy.TOOL_SCHEMA]
 
 
 @dataclass
@@ -58,6 +58,8 @@ def hand_over(customer_id: str, question: str, reason: str) -> AgentResult:
 
 
 def run_tool(name: str, arguments: dict, customer_id: str) -> dict:
+    if name == "search_policies":
+        return policy.search_policies(arguments.get("question", ""))
     """The server adds the customer number. The model never chooses whose data it reads."""
     if name == "get_shipment_status":
         return shipment.get_shipment_status(arguments.get("shipment_number", ""), customer_id)
