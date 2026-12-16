@@ -24,7 +24,18 @@
       <tr><th>ID</th><th>Customer</th><th>Shipment</th><th>Amount</th><th>Status</th><th></th></tr>
     </thead>
     <tbody>
-      {# One row per confirmed draft goes here. Use actions(approval.id) for the two buttons. #}
+      {% for approval in approvals %}
+      <tr>
+        <td>{{ approval.id[:8] }}</td>
+        <td>{{ approval.customer_id }}</td>
+        <td>{{ approval.shipment_number }}</td>
+        <td>{{ "%.2f"|format(approval.amount_cents / 100) }} EUR</td>
+        <td>{{ approval.status }}</td>
+        <td>{{ actions(approval.id) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">No refunds are waiting.</td></tr>
+      {% endfor %}
     </tbody>
   </table>
 </body>

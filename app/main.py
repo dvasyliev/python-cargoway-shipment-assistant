@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import auth, db
+from app import admin, auth, db
 from app.agent import stream_agent
 from app.tools import refund
 
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEMO_CUSTOMER = "C-1001"  # only for the console run at the bottom
 
 app = FastAPI(title="Cargoway Shipment Assistant")
+app.include_router(admin.router)
 app.add_middleware(SessionMiddleware, secret_key=auth.session_secret())
 
 
