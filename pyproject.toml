@@ -18,6 +18,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = ["slow: calls the model many times"]
 
 [dependency-groups]
 dev = [
