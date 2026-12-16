@@ -1,6 +1,7 @@
 {
+  "enabledMcpjsonServers": ["cargoway"],
   "permissions": {
-    "allow": ["Bash(docker compose exec:*)"],
+    "allow": ["Bash(docker compose exec:*)", "mcp__cargoway__*"],
     "deny": ["Bash(aws:*)"]
   }
 }
