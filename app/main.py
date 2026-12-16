@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth, db
 from app.agent import stream_agent
+from app.tools import refund
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO_CUSTOMER = "C-1001"  # only for the console run at the bottom
@@ -134,6 +135,17 @@ def me(http: Request) -> dict:
     if not http.session.get("customer_id"):
         raise HTTPException(401, "Not signed in")
     return {"email": http.session["email"], "customer_id": http.session["customer_id"], "role": http.session.get("role", "customer")}
+
+
+@app.post("/drafts/{draft_id}/{action}")
+def decide_draft(draft_id: str, action: Literal["confirm", "cancel"], http: Request) -> dict:
+    customer_id = http.session.get("customer_id")
+    if not customer_id:
+        raise HTTPException(401, "Sign in first")
+    status = "confirmed" if action == "confirm" else "cancelled"
+    if not refund.decide_draft(draft_id, customer_id, status):  # only the owner, only a draft
+        raise HTTPException(409, "This draft can no longer be changed")
+    return {"status": status}
 
 
 @app.post("/feedback")
