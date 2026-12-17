@@ -22,7 +22,16 @@ dependencies = [
 pythonpath = ["."]
 markers = ["slow: calls the model many times"]
 
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501"]
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
