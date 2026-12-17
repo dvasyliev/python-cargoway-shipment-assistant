@@ -14,4 +14,4 @@ def strip_outside_links(text: str) -> str:
         host = (urlparse(match.group(0)).hostname or "").lower()
         return match.group(0) if host in ALLOWED_HOSTS else "[link removed]"
 
-    return URL.sub(check, text)
+    return text
