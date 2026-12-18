@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from langfuse import get_client
 from pydantic import BaseModel
@@ -78,7 +78,7 @@ def index() -> FileResponse:
 
 
 @app.post("/chat")
-def chat(request: ChatRequest, http: Request, background: BackgroundTasks) -> StreamingResponse:
+def chat(request: ChatRequest, http: Request) -> StreamingResponse:
     customer_id = http.session.get("customer_id")  # who is asking comes from the session, never from the request
     if not customer_id:
         raise HTTPException(401, "Sign in first")
@@ -99,9 +99,9 @@ def chat(request: ChatRequest, http: Request, background: BackgroundTasks) -> St
             elif event["type"] == "error":
                 entry["outcome"] = "failed"
             yield json.dumps(event) + "\n"
+        # Lambda may freeze the function right after the answer, so the log is written inside the stream, not after it.
+        db.log_conversation(conversation_id, customer_id, entry)
 
-    # The log is written after the last chunk has been sent, so it never slows the answer down.
-    background.add_task(db.log_conversation, conversation_id, customer_id, entry)
     return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"X-Conversation-Id": conversation_id})
 
 
