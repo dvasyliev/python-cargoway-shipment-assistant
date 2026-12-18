@@ -1,4 +1,4 @@
-"""The staff pages: the refund approval queue."""
+"""The staff pages: the refund approval queue and the pilot dashboard."""
 
 from pathlib import Path
 
@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app import db, payments
+from app import db, metrics, payments
 
 router = APIRouter(prefix="/admin")
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
@@ -63,3 +63,16 @@ def reject(approval_id: str, staff: dict = Depends(require_staff)):
     if row is None:
         raise HTTPException(409, "This refund cannot be rejected")
     return RedirectResponse("/admin/approvals", status_code=303)
+
+
+@router.get("/dashboard")
+def dashboard_page(request: Request, staff: dict = Depends(require_staff)):
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        {
+            "week": metrics.load(7),
+            "baseline": metrics.BASELINE,
+            "staff": staff,
+        },
+    )

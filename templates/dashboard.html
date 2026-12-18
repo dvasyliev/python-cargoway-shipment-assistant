@@ -13,23 +13,24 @@
 </head>
 <body>
   <h1>Pilot dashboard</h1>
+  <p>Last 7 days: {{ week.total }} conversations.</p>
   <p><a href="/">Back to the chat</a> | <a href="/admin/approvals">Approvals</a></p>
 
   <div class="cards">
     <div class="card">
       <div>Solved by the customer</div>
-      <div class="value">{# resolved rate #}</div>
-      <div class="baseline">Baseline: {# baseline #}</div>
+      <div class="value">{{ week.solved_pct if week.solved_pct is not none else "-" }}{% if week.solved_pct is not none %}%{% endif %}</div>
+      <div class="baseline">Baseline: {{ baseline.solved }}</div>
     </div>
     <div class="card">
       <div>Time to first answer</div>
-      <div class="value">{# first answer time #}</div>
-      <div class="baseline">Baseline: {# baseline #}</div>
+      <div class="value">{{ week.median_first_answer_s if week.median_first_answer_s is not none else "-" }}{% if week.median_first_answer_s is not none %} s{% endif %}</div>
+      <div class="baseline">Baseline: {{ baseline.first_answer }}</div>
     </div>
     <div class="card">
       <div>Handed to a person</div>
-      <div class="value">{# handoff rate #}</div>
-      <div class="baseline">Baseline: {# baseline #}</div>
+      <div class="value">{{ week.handed_over_pct if week.handed_over_pct is not none else "-" }}{% if week.handed_over_pct is not none %}%{% endif %}</div>
+      <div class="baseline">Baseline: {{ baseline.handed_over }}</div>
     </div>
   </div>
 </body>
